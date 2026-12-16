@@ -38,6 +38,8 @@ Télécharge le zip de la dernière version `macos-v…` dans les
 lancement, macOS la bloque. Autorise-la dans **Réglages Système → Confidentialité
 et sécurité → Ouvrir quand même**.
 
+Testé sous macOS 12.3 avec une interface MIDI CME et un Korg Volca FM (modèle 1).
+
 Ou construis-la toi-même, avec les seuls Command Line Tools :
 
 ```bash
