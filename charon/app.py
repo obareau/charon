@@ -11,8 +11,9 @@ from PySide6.QtWidgets import (
     QTabWidget,
 )
 
-from . import midi
-from .sysex import Message, read_file, set_channel
+from . import fm, midi
+from .preview import PreviewPanel
+from .sysex import BULK_SIZE, VOICE_SIZE, Message, read_file, set_channel
 from .workshop import Workshop
 
 STYLE_TEMPLATE = """
@@ -55,6 +56,12 @@ QComboBox:hover, QSpinBox:hover { border-color: #C08A4A; }
 QComboBox::drop-down { border: none; width: 20px; }
 QComboBox QAbstractItemView { background: #211E1B; border: 1px solid #554D43;
     selection-background-color: #4E3418; selection-color: #F6E8D5; color: #E4DAC6; }
+
+QCheckBox { color: #CFC6B6; font-size: 11px; spacing: 7px;
+    padding-right: 18px; }
+QCheckBox::indicator { width: 12px; height: 12px; background: #211E1B;
+    border: 1px solid #554D43; border-radius: 2px; }
+QCheckBox::indicator:checked { background: #C2551F; border-color: #8E3C12; }
 
 /* Onglets : intercalaires du panneau */
 QTabWidget::pane { border: 1px solid #554D43; border-radius: 3px; top: -1px;
@@ -161,7 +168,7 @@ class Charon(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Charon — passeur SysEx")
-        self.resize(920, 620)
+        self.resize(960, 740)
         self.setAcceptDrops(True)
         self.messages: list[tuple[str, Message]] = []
         self.sender_thread = None
@@ -243,6 +250,8 @@ class Charon(QMainWindow):
         for c in range(1, 6):
             h.setSectionResizeMode(c, QHeaderView.ResizeToContents)
         self.table.itemSelectionChanged.connect(self.update_send_button)
+        self.table.itemPressed.connect(lambda it: self.preview_row(it.row()))
+        self.table.currentCellChanged.connect(lambda row, *_: self.preview_row(row))
         v.addWidget(self.table, 1)
 
         # Options + envoi
@@ -281,7 +290,13 @@ class Charon(QMainWindow):
         self.workshop.send_requested.connect(self.send_bank)
         self.tabs.addTab(self.workshop, "Atelier de banks")
 
-        v = root.layout()               # on ressort de l'onglet pour le journal
+        v = root.layout()               # on ressort de l'onglet pour la suite
+
+        self.preview = PreviewPanel()
+        self.preview.log.connect(self.say)
+        self.workshop.voice_touched.connect(
+            lambda packed: self.preview.show_voice(fm.decode_packed(packed)))
+        v.addWidget(self.preview)
 
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
@@ -411,6 +426,17 @@ class Charon(QMainWindow):
                 self.table.setItem(r, c, it)
         self.table.selectAll()
         self.update_send_button()
+
+    def preview_row(self, row: int):
+        if not 0 <= row < len(self.messages):
+            return
+        m = self.messages[row][1]
+        if m.size == VOICE_SIZE:
+            self.preview.show_voice(fm.decode_single(m.raw))
+        elif m.size == BULK_SIZE:
+            self.preview.clear("une bank s'écoute voix par voix, dans l'atelier")
+        else:
+            self.preview.clear("format inconnu, rien à faire entendre")
 
     # ── glisser-déposer ─────────────────────────────────────────────────
     def dragEnterEvent(self, e):

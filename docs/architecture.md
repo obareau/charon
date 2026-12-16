@@ -1,13 +1,16 @@
 # Architecture
 
-Quatre modules, une règle : **le noyau ignore tout de l'interface**. `sysex.py`
-et `midi.py` n'importent jamais Qt — c'est ce qui permet aux tests de tourner
+Sept modules, une règle : **le noyau ignore tout de l'interface**. `sysex.py`,
+`midi.py`, `fm.py` et `audio.py` n'importent jamais Qt — c'est ce qui permet aux tests de tourner
 sans écran, donc sur les trois systèmes en intégration continue.
 
 ```
 charon/
   sysex.py     ← format : découper, valider, composer.  Aucune dépendance.
   midi.py      ← sortie réelle : lister les ports, envoyer.  rtmidi seul.
+  fm.py        ← voix DX7 → échantillons.  numpy seul.
+  audio.py     ← mélange et sortie son de la préécoute.  sounddevice.
+  preview.py   ← clavier et panneau de préécoute.  Qt.
   workshop.py  ← onglet « Atelier de banks ».  Qt.
   app.py       ← fenêtre, onglets, port partagé, journal.  Qt.
 ```
@@ -57,11 +60,32 @@ c'est du bruit que l'appareil rejette. 4104 octets prennent déjà ~1,3 s à
 
 ---
 
-## `app.py` et `workshop.py` — l'interface
+## `fm.py` et `audio.py` — la préécoute
+
+**Lecture à sens unique.** `decode_packed` (128 o) et `decode_single` (163 o)
+donnent la même `Voice`, qui ne sert qu'au rendu. Il n'existe pas de chemin
+retour vers des octets : l'envoi ne peut donc pas en être affecté.
+
+**Rendu d'un bloc, pas en temps réel.** `render()` calcule la note entière en
+quelques dizaines de millisecondes au plus, et le résultat est gardé en cache.
+Tout est vectorisé, sauf la boucle de réaction, où chaque échantillon dépend des
+deux précédents.
+
+**Niveau fixe, sans normalisation** : une voix faible s'entend faible. Seuls les
+mélanges qui satureraient sont rabattus.
+
+**Le flux se ferme après 10 s de silence**, et la liste des sorties est relue à
+la réouverture : PortAudio la fige à son démarrage, et un casque branché
+entre-temps resterait muet.
+
+---
+
+## `app.py`, `workshop.py` et `preview.py` — l'interface
 
 Un port MIDI et un journal **partagés** en haut et en bas, deux onglets entre
 les deux. L'atelier ne connaît pas le port : il émet `send_requested(bytes)`,
-la fenêtre s'occupe du reste.
+la fenêtre s'occupe du reste. De même pour le son : il émet
+`voice_touched(bytes)`, et le panneau de préécoute joue.
 
 **L'envoi vit dans un `QThread`.** Un dump prend plus d'une seconde sur le
 câble ; sans fil séparé, la fenêtre se figerait pendant tout l'envoi et
@@ -79,6 +103,7 @@ uv run --with pytest pytest tests/ -v
 |---|---|
 | `test_sysex.py` | formats, sommes, découpage, canal |
 | `test_banks.py` | découper deux banks, en composer une troisième |
+| `test_fm.py` | décodage, algorithmes (table de Dexed), raies (Bessel), enveloppes, mélangeur |
 | `test_midi_loopback.py` | **envoi réel** par le port de bouclage, et absence d'ALSA |
 
 Le test de bouclage envoie un vrai dump de 4104 octets sur « Midi Through » et
