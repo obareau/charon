@@ -78,18 +78,44 @@ voix 32: données[3968 : 4096]
 ```
 
 Dans chaque voix compressée, les **10 derniers octets (118 à 127)** portent le
-nom, en ASCII. C'est tout ce que Charon lit d'une voix.
+nom, en ASCII. C'est tout ce que l'atelier lit d'une voix.
 
-### ⚠️ Ce que Charon ne sait PAS
+### Les 118 octets de paramètres, pour la préécoute seulement
 
-**Il n'interprète aucun paramètre.** Enveloppes, ratios, algorithme,
-feedback : ces 118 premiers octets sont pour lui un bloc opaque, recopié tel
+Six opérateurs de 17 octets, **OP6 d'abord** :
+
+| Octet | Contenu |
+|---|---|
+| 0-3, 4-7 | vitesses puis niveaux de l'enveloppe |
+| 8, 9, 10 | point de rupture, profondeurs gauche et droite |
+| 11 | courbe gauche (bits 0-1), droite (2-3) |
+| 12 | suivi de vitesse (0-2), désaccord (3-6, 7 = juste) |
+| 13 | sensibilité au trémolo (0-1), à la vélocité (2-4) |
+| 14 | niveau de sortie |
+| 15 | mode fixe (0), rapport grossier (1-5) |
+| 16 | rapport fin |
+
+Puis les réglages communs :
+
+| Octet | Contenu |
+|---|---|
+| 102-105, 106-109 | enveloppe de hauteur : vitesses, niveaux (50 = neutre) |
+| 110 | algorithme, 0-31 |
+| 111 | réaction (0-2), synchro des oscillateurs (3) |
+| 112-115 | LFO : vitesse, délai, profondeur hauteur, profondeur amplitude |
+| 116 | synchro LFO (0), forme d'onde (1-3), sensibilité de hauteur (4-6) |
+| 117 | transposition (24 = aucune) |
+
+### ⚠️ Ce que Charon ne fait PAS
+
+**Il n'écrit aucun paramètre.** Pour composer et envoyer, enveloppes, ratios,
+algorithme, feedback : ces 118 premiers octets restent un bloc opaque, recopié tel
 quel. C'est délibéré, et c'est ce qui garantit qu'une voix déplacée d'une bank
 à l'autre arrive **bit pour bit identique** — aucune interprétation ne peut
 introduire de perte.
 
-Un éditeur de patch, lui, aurait besoin de cette carte des paramètres. Ce n'est
-pas ce qu'est Charon.
+Un éditeur de patch, lui, devrait aussi les réécrire. Ce n'est pas ce qu'est
+Charon.
 
 ---
 

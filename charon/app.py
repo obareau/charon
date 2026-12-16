@@ -2,7 +2,9 @@
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal, QSettings, QTimer
+from PySide6.QtCore import (
+    QItemSelectionModel, QSettings, Qt, QThread, QTimer, Signal,
+)
 from PySide6.QtGui import QAction, QKeySequence, QFontDatabase
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
@@ -11,8 +13,9 @@ from PySide6.QtWidgets import (
     QTabWidget,
 )
 
-from . import midi
-from .sysex import Message, read_file, set_channel
+from . import fm, midi
+from .preview import PreviewPanel
+from .sysex import BULK_SIZE, Message, read_file, set_channel
 from .workshop import Workshop
 
 STYLE_TEMPLATE = """
@@ -55,6 +58,12 @@ QComboBox:hover, QSpinBox:hover { border-color: #C08A4A; }
 QComboBox::drop-down { border: none; width: 20px; }
 QComboBox QAbstractItemView { background: #211E1B; border: 1px solid #554D43;
     selection-background-color: #4E3418; selection-color: #F6E8D5; color: #E4DAC6; }
+
+QCheckBox { color: #CFC6B6; font-size: 11px; spacing: 7px;
+    padding-right: 18px; }
+QCheckBox::indicator { width: 12px; height: 12px; background: #211E1B;
+    border: 1px solid #554D43; border-radius: 2px; }
+QCheckBox::indicator:checked { background: #C2551F; border-color: #8E3C12; }
 
 /* Onglets : intercalaires du panneau */
 QTabWidget::pane { border: 1px solid #554D43; border-radius: 3px; top: -1px;
@@ -125,18 +134,6 @@ def load_lcd_font() -> str:
     return '"IBM Plex Mono", "Menlo", "Consolas", "DejaVu Sans Mono", monospace'
 
 
-# Un port de bouclage n'est pas une machine : y envoyer un dump ne va nulle part.
-# Le dire dans la liste évite le quart d'heure passé à chercher pourquoi le
-# Volca ne réagit pas.
-LOOPBACK_HINTS = ("midi through", "iac driver", "loopmidi", "loopbe")
-
-
-def port_label(name: str) -> str:
-    if any(h in name.lower() for h in LOOPBACK_HINTS):
-        return f"{name}   ⟲ bouclage — ne va vers aucune machine"
-    return name
-
-
 class Sender(QThread):
     """L'envoi vit dans un fil séparé : un dump fait ~1,3 s à 31250 bauds,
     et l'interface doit rester vivante pendant ce temps."""
@@ -161,7 +158,7 @@ class Charon(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Charon — passeur SysEx")
-        self.resize(920, 620)
+        self.resize(960, 740)
         self.setAcceptDrops(True)
         self.messages: list[tuple[str, Message]] = []
         self.sender_thread = None
@@ -243,6 +240,8 @@ class Charon(QMainWindow):
         for c in range(1, 6):
             h.setSectionResizeMode(c, QHeaderView.ResizeToContents)
         self.table.itemSelectionChanged.connect(self.update_send_button)
+        self.table.itemPressed.connect(lambda it: self.preview_row(it.row()))
+        self.table.currentCellChanged.connect(lambda row, *_: self.preview_row(row))
         v.addWidget(self.table, 1)
 
         # Options + envoi
@@ -281,7 +280,13 @@ class Charon(QMainWindow):
         self.workshop.send_requested.connect(self.send_bank)
         self.tabs.addTab(self.workshop, "Atelier de banks")
 
-        v = root.layout()               # on ressort de l'onglet pour le journal
+        v = root.layout()               # on ressort de l'onglet pour la suite
+
+        self.preview = PreviewPanel()
+        self.preview.log.connect(self.say)
+        self.workshop.voice_touched.connect(
+            lambda packed: self.preview.show_voice(fm.decode_packed(packed)))
+        v.addWidget(self.preview)
 
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
@@ -320,7 +325,7 @@ class Charon(QMainWindow):
         self.ports.clear()
         if ports:
             for name in ports:
-                self.ports.addItem(port_label(name), name)
+                self.ports.addItem(midi.port_label(name), name)
             idx = self.ports.findData(wanted)
             self.ports.setCurrentIndex(idx if idx >= 0 else 0)
         else:
@@ -394,9 +399,11 @@ class Charon(QMainWindow):
     def clear_files(self):
         self.messages.clear()
         self.rebuild_table()
+        self.preview.clear("choisis une voix")
         self.say("Liste vidée.")
 
     def rebuild_table(self):
+        self.table.blockSignals(True)           # reconstruire n'est pas choisir
         self.table.setRowCount(len(self.messages))
         for r, (fname, m) in enumerate(self.messages):
             cells = [fname, str(m.index + 1), m.format_name, f"{m.size} o",
@@ -409,8 +416,21 @@ class Charon(QMainWindow):
                     from PySide6.QtGui import QColor
                     it.setForeground(QColor(OK if ok else (WARN if ok is None else BAD)))
                 self.table.setItem(r, c, it)
+        self.table.setCurrentCell(0, 0, QItemSelectionModel.NoUpdate)
         self.table.selectAll()
+        self.table.blockSignals(False)
         self.update_send_button()
+
+    def preview_row(self, row: int):
+        if not 0 <= row < len(self.messages):
+            return
+        m = self.messages[row][1]
+        if fm.is_single_voice(m.raw):
+            self.preview.show_voice(fm.decode_single(m.raw))
+        elif m.size == BULK_SIZE:
+            self.preview.clear("une bank s'écoute voix par voix, dans l'atelier")
+        else:
+            self.preview.clear("format inconnu, rien à faire entendre")
 
     # ── glisser-déposer ─────────────────────────────────────────────────
     def dragEnterEvent(self, e):

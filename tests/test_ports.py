@@ -6,7 +6,7 @@ Volca ne réagit pas. Aucun import Qt : ce test tourne sans écran.
 """
 import pytest
 
-from charon.app import port_label
+from charon.midi import port_label
 
 
 @pytest.mark.parametrize("nom", [

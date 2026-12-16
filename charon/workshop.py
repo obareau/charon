@@ -7,7 +7,7 @@ exactement celui qui est parti de la bank d'origine.
 """
 from pathlib import Path
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QItemSelectionModel, Signal
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QListWidget,
     QListWidgetItem, QFileDialog, QAbstractItemView, QMessageBox,
@@ -21,6 +21,8 @@ from .sysex import (
 
 class BankSource(QWidget):
     """Une bank chargée, et ses 32 voix prêtes à être piochées."""
+
+    touched = Signal(bytes)         # la voix cliquée ou atteinte au clavier
 
     def __init__(self, label: str):
         super().__init__()
@@ -47,7 +49,13 @@ class BankSource(QWidget):
 
         self.list = QListWidget()
         self.list.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.list.itemPressed.connect(lambda it: self._touch(self.list.row(it)))
+        self.list.currentRowChanged.connect(self._touch)
         v.addWidget(self.list, 1)
+
+    def _touch(self, row: int):
+        if 0 <= row < len(self.voices):
+            self.touched.emit(self.voices[row])
 
     def load(self):
         path, _ = QFileDialog.getOpenFileName(
@@ -88,6 +96,11 @@ class BankSource(QWidget):
         self.list.clear()
         for i, vv in enumerate(self.voices):
             self.list.addItem(QListWidgetItem(f"{i + 1:02d} · {voice_name(vv)}"))
+        # Qt poserait lui-même le curseur sur la 1re voix en donnant le focus à la
+        # liste, et la ferait entendre sans qu'on ait rien choisi.
+        self.list.blockSignals(True)
+        self.list.setCurrentRow(0, QItemSelectionModel.NoUpdate)
+        self.list.blockSignals(False)
         return True
 
     def selected(self) -> list[tuple[str, bytes]]:
@@ -103,6 +116,7 @@ class Workshop(QWidget):
 
     log = Signal(str)
     send_requested = Signal(bytes)
+    voice_touched = Signal(bytes)   # à faire entendre ; l'atelier ignore comment
 
     def __init__(self):
         super().__init__()
@@ -119,6 +133,8 @@ class Workshop(QWidget):
 
         self.a = BankSource("Bank A")
         self.b = BankSource("Bank B")
+        self.a.touched.connect(self.voice_touched)
+        self.b.touched.connect(self.voice_touched)
         cols.addWidget(self.a, 3)
         cols.addWidget(self.b, 3)
 
@@ -171,6 +187,9 @@ class Workshop(QWidget):
 
         self.dest_list = QListWidget()
         self.dest_list.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.dest_list.itemPressed.connect(
+            lambda it: self._touch(self.dest_list.row(it)))
+        self.dest_list.currentRowChanged.connect(self._touch)
         dest.addWidget(self.dest_list, 1)
         cols.addLayout(dest, 3)
 
@@ -190,6 +209,10 @@ class Workshop(QWidget):
         self.refresh()
 
     # ── manipulation ────────────────────────────────────────────────────
+    def _touch(self, row: int):
+        if 0 <= row < len(self.chosen):
+            self.voice_touched.emit(self.chosen[row][1])
+
     def take(self, source: BankSource):
         picked = source.selected()
         if not picked:
@@ -235,9 +258,11 @@ class Workshop(QWidget):
         self.refresh()
 
     def refresh(self):
+        self.dest_list.blockSignals(True)       # reconstruire n'est pas choisir
         self.dest_list.clear()
         for i, (label, _) in enumerate(self.chosen):
             self.dest_list.addItem(QListWidgetItem(f"{i + 1:02d} ← {label}"))
+        self.dest_list.blockSignals(False)
         n = len(self.chosen)
         self.counter.setText(f"{n} / {VOICES_PER_BANK}")
         self.b_save.setEnabled(n > 0)

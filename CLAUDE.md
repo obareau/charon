@@ -5,7 +5,8 @@ Guide pour Claude Code sur ce dépôt.
 ## Le projet en une phrase
 
 Application de bureau qui envoie des SysEx DX7/Volca FM par un **port MIDI
-réel**, et compose des banks à partir de deux sources.
+réel**, compose des banks à partir de deux sources, et fait entendre les voix
+par un moteur FM intégré.
 
 **Pourquoi elle existe** : le loader SysEx d'AZA passe par la Web MIDI API, qui
 n'existe qu'en contexte sécurisé — donc en https, donc par le tunnel Cloudflare.
@@ -20,7 +21,8 @@ uv run --with pytest pytest tests/ -v      # tester
 
 ## Architecture
 
-`sysex.py` (format) et `midi.py` (sortie) **n'importent jamais Qt**. C'est ce
+`sysex.py` (format), `midi.py` (sortie), `fm.py` (synthèse) et `audio.py` (son)
+**n'importent jamais Qt**. C'est ce
 qui permet aux tests de tourner sans écran, donc sur les trois systèmes en
 intégration continue. Ne pas casser cette séparation.
 
@@ -43,8 +45,15 @@ l'appareil rejette.
 
 **Ne jamais réencoder une voix.** Les 128 octets sont recopiés tels quels. C'est
 ce qui garantit qu'un patch déplacé d'une bank à l'autre arrive bit pour bit
-identique. Interpréter les paramètres introduirait un risque de perte pour
-aucun gain.
+identique. `fm.py` interprète les paramètres, mais **à sens unique**, pour
+l'oreille : rien de ce qu'il décode ne doit revenir vers `build_bank` ou l'envoi.
+
+**`sounddevice` s'importe au premier son, jamais en tête de module.** Sur un
+Linux sans PortAudio l'import lève : Charon doit quand même s'ouvrir et envoyer.
+
+**Reconstruire une liste ne doit rien faire entendre.** Qt déplace le curseur
+tout seul (remplissage, prise de focus) et émet `currentRowChanged`. Bloquer les
+signaux pendant la reconstruction.
 
 **La somme de contrôle ne couvre que le bloc de données**, jamais l'en-tête —
 c'est ce qui rend sûre la réécriture du canal. Un test le vérifie.
@@ -57,8 +66,8 @@ seule). Une bank = 32 voix de 128 octets, nom aux octets 118-127 de chacune.
 Référence complète : [`docs/format-sysex.md`](docs/format-sysex.md).
 
 ⚠️ Une voix dans une bank (128 o compressés) et une voix seule (155 o non
-compressés) sont **deux encodages différents**. Charon ne convertit pas entre
-les deux — ne pas ajouter cette conversion sans implémenter la vraie table de
+compressés) sont **deux encodages différents**. `fm.py` sait lire les deux, mais
+Charon ne convertit pas de l'un vers l'autre — ne pas ajouter cette conversion sans implémenter la vraie table de
 compression, et surtout sans la tester contre un fichier de référence.
 
 ## Avant de committer
