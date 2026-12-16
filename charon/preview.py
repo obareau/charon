@@ -113,7 +113,7 @@ class PreviewPanel(QWidget):
         row.addWidget(self.velocity)
 
         stop = QPushButton("Couper")
-        stop.clicked.connect(self.player.stop)
+        stop.clicked.connect(self.stop)
         row.addWidget(stop)
         v.addLayout(row)
 
@@ -128,6 +128,11 @@ class PreviewPanel(QWidget):
         self._pending.setSingleShot(True)
         self._pending.setInterval(40)
         self._pending.timeout.connect(lambda: self.play(cut=True))
+        self.auto.toggled.connect(lambda on: on or self._pending.stop())
+
+        self._idle = QTimer(self)
+        self._idle.timeout.connect(self.player.close_if_idle)
+        self._idle.start(5000)
 
     @staticmethod
     def _section(text: str) -> QLabel:
@@ -141,9 +146,13 @@ class PreviewPanel(QWidget):
         if self.auto.isChecked():
             self._pending.start()
 
+    def stop(self):
+        self._pending.stop()        # un son en attente ne doit pas démarrer après
+        self.player.stop()
+
     def clear(self, text: str):
         self.voice = None
-        self._pending.stop()
+        self.stop()
         self.label.setText(text)
 
     def play(self, cut: bool):

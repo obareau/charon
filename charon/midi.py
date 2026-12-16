@@ -98,3 +98,15 @@ def send(port_index: int, messages, delay_ms: int = 200, progress=None) -> int:
         finally:
             del out
     return sent
+
+
+# Un port de bouclage n'est pas une machine : y envoyer un dump ne va nulle part.
+# Le dire dans la liste évite le quart d'heure passé à chercher pourquoi le
+# Volca ne réagit pas.
+LOOPBACK_HINTS = ("midi through", "iac driver", "loopmidi", "loopbe")
+
+
+def port_label(name: str) -> str:
+    if any(h in name.lower() for h in LOOPBACK_HINTS):
+        return f"{name}   ⟲ bouclage — ne va vers aucune machine"
+    return name

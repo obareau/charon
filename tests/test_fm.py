@@ -86,6 +86,8 @@ def test_voix_seule_et_voix_de_bank_disent_la_meme_chose():
     assert len(d) == 155
     msg = bytes([0xF0, 0x43, 0, 0, 1, 0x1B]) + bytes(d) + bytes([0, 0xF7])
     assert fm.decode_single(msg) == fm.decode_packed(EPIANO)
+    with pytest.raises(ValueError):
+        fm.decode_single(msg[:1] + b"\x41" + msg[2:])      # même taille, autre marque
 
 
 def test_octets_abimes_sonnent_sans_planter():

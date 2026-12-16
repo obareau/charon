@@ -69,15 +69,13 @@ class Player:
             if self._stream is not None:
                 self._stream.close()
                 self._stream = None
-                # PortAudio fige la liste des sorties à son démarrage : on la
-                # relit, sinon un casque branché entre-temps reste muet.
-                sd._terminate()
-                sd._initialize()
+            # PortAudio fige la liste des sorties à son démarrage : on la
+            # relit, sinon un casque branché entre-temps reste muet.
+            sd._terminate()
+            sd._initialize()
 
             def callback(outdata, frames, _time, _status):
                 outdata[:, 0] = self.mixer.read(frames)
-                if self.mixer.idle > IDLE:
-                    raise sd.CallbackStop
 
             self._stream = sd.OutputStream(
                 samplerate=RATE, channels=1, dtype="float32",
@@ -90,3 +88,10 @@ class Player:
 
     def stop(self):
         self.mixer.stop()
+
+    def close_if_idle(self):
+        """Rend la sortie son. À appeler depuis le même fil que `play` : décidé
+        dans le rappel audio, l'arrêt pourrait avaler une note qui arrive."""
+        if self._stream is not None and self.mixer.idle > IDLE:
+            self._stream.close()
+            self._stream = None

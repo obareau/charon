@@ -18,7 +18,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from .sysex import PACKED_VOICE_SIZE, VOICE_SIZE, data_span, voice_name
+from .sysex import PACKED_VOICE_SIZE, VOICE_SIZE, YAMAHA, data_span, voice_name
 
 RATE = 44100
 BLOCK = 64                  # les enveloppes et le LFO avancent par blocs
@@ -222,10 +222,15 @@ def decode_packed(p: bytes) -> Voice:
     return _voice(ops, p[102:110] + p[112:116] + p[117:118], flags, voice_name(p))
 
 
+def is_single_voice(msg: bytes) -> bool:
+    """Une autre machine peut émettre 163 octets : l'en-tête Yamaha fait foi."""
+    return len(msg) == VOICE_SIZE and msg[1] == YAMAHA and msg[3] == 0
+
+
 def decode_single(msg: bytes) -> Voice:
     """Lit un message « voix seule » (163 octets, paramètres non compressés)."""
-    if len(msg) != VOICE_SIZE:
-        raise ValueError(f"message de {len(msg)} o au lieu de {VOICE_SIZE}")
+    if not is_single_voice(msg):
+        raise ValueError(f"pas une voix seule DX7 ({len(msg)} o)")
     start, end = data_span(msg)
     d = msg[start:end]
     ops = []

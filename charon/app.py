@@ -2,7 +2,9 @@
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QThread, Signal, QSettings, QTimer
+from PySide6.QtCore import (
+    QItemSelectionModel, QSettings, Qt, QThread, QTimer, Signal,
+)
 from PySide6.QtGui import QAction, QKeySequence, QFontDatabase
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel,
@@ -13,7 +15,7 @@ from PySide6.QtWidgets import (
 
 from . import fm, midi
 from .preview import PreviewPanel
-from .sysex import BULK_SIZE, VOICE_SIZE, Message, read_file, set_channel
+from .sysex import BULK_SIZE, Message, read_file, set_channel
 from .workshop import Workshop
 
 STYLE_TEMPLATE = """
@@ -130,18 +132,6 @@ def load_lcd_font() -> str:
             LCD_FAMILY = familles[0]
             return f'"{LCD_FAMILY}", "Menlo", "Consolas", monospace'
     return '"IBM Plex Mono", "Menlo", "Consolas", "DejaVu Sans Mono", monospace'
-
-
-# Un port de bouclage n'est pas une machine : y envoyer un dump ne va nulle part.
-# Le dire dans la liste évite le quart d'heure passé à chercher pourquoi le
-# Volca ne réagit pas.
-LOOPBACK_HINTS = ("midi through", "iac driver", "loopmidi", "loopbe")
-
-
-def port_label(name: str) -> str:
-    if any(h in name.lower() for h in LOOPBACK_HINTS):
-        return f"{name}   ⟲ bouclage — ne va vers aucune machine"
-    return name
 
 
 class Sender(QThread):
@@ -335,7 +325,7 @@ class Charon(QMainWindow):
         self.ports.clear()
         if ports:
             for name in ports:
-                self.ports.addItem(port_label(name), name)
+                self.ports.addItem(midi.port_label(name), name)
             idx = self.ports.findData(wanted)
             self.ports.setCurrentIndex(idx if idx >= 0 else 0)
         else:
@@ -409,9 +399,11 @@ class Charon(QMainWindow):
     def clear_files(self):
         self.messages.clear()
         self.rebuild_table()
+        self.preview.clear("choisis une voix")
         self.say("Liste vidée.")
 
     def rebuild_table(self):
+        self.table.blockSignals(True)           # reconstruire n'est pas choisir
         self.table.setRowCount(len(self.messages))
         for r, (fname, m) in enumerate(self.messages):
             cells = [fname, str(m.index + 1), m.format_name, f"{m.size} o",
@@ -424,14 +416,16 @@ class Charon(QMainWindow):
                     from PySide6.QtGui import QColor
                     it.setForeground(QColor(OK if ok else (WARN if ok is None else BAD)))
                 self.table.setItem(r, c, it)
+        self.table.setCurrentCell(0, 0, QItemSelectionModel.NoUpdate)
         self.table.selectAll()
+        self.table.blockSignals(False)
         self.update_send_button()
 
     def preview_row(self, row: int):
         if not 0 <= row < len(self.messages):
             return
         m = self.messages[row][1]
-        if m.size == VOICE_SIZE:
+        if fm.is_single_voice(m.raw):
             self.preview.show_voice(fm.decode_single(m.raw))
         elif m.size == BULK_SIZE:
             self.preview.clear("une bank s'écoute voix par voix, dans l'atelier")
