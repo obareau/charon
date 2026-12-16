@@ -31,13 +31,20 @@ uv run charon
 ### L'app macOS native
 
 Même usage, sans Python ni uv, sur macOS 12.3 et plus (Apple Silicon et Intel).
-Elle se construit avec les seuls Command Line Tools :
+
+Télécharge le zip de la dernière version `macos-v…` dans les
+[releases](https://github.com/obareau/charon/releases), décompresse-le et glisse
+`Charon.app` dans Applications. L'app n'est pas notariée par Apple : au premier
+lancement, macOS la bloque. Autorise-la dans **Réglages Système → Confidentialité
+et sécurité → Ouvrir quand même**.
+
+Ou construis-la toi-même, avec les seuls Command Line Tools :
 
 ```bash
 bash macos/build_app.sh --install      # → ~/Applications/Charon.app
 ```
 
-![Charon natif — atelier de banks](docs/capture-macos.png)
+![Charon natif — envoi de fichiers](docs/capture-macos.png)
 
 En plus de ce qui suit, une note y dure **tant que la touche est tenue**, les voix
 se jouent depuis un **clavier MIDI**, et une bank passe de l'onglet d'envoi à
