@@ -97,7 +97,8 @@ paraîtrait plantée.
 
 ```
 macos/Sources/
-  CharonCore/   ← SysEx, Voice, Tables, Note.  Ni interface, ni CoreMIDI.
+  CharonCore/   ← SysEx, Voice, Tables, Note, Synth.  Ni interface, ni CoreMIDI.
+  CharonIO/     ← AudioOutput (AVAudioEngine), MIDIOutput (CoreMIDI).
   CharonCheck/  ← outil de vérification appelé par les tests.  Non livré.
 ```
 
@@ -105,6 +106,17 @@ Le moteur Swift fait le même calcul que `fm.py`, mais **par blocs de 64
 échantillons**, sans allocation ni verrou : il peut tourner sur le fil audio, et
 une note dure tant que la touche est tenue. Seize notes prennent 2,4 % d'un cœur
 sur un Mac M4.
+
+**Le fil audio n'attend jamais.** `Synth` reçoit des ordres de l'interface et
+*tente* seulement le verrou : s'il est pris, l'ordre attend le bloc suivant. Il ne
+libère pas de mémoire non plus, les notes finies partent dans une corbeille que
+l'interface vide. Un essai compte les allocations et exige zéro.
+
+**Un SysEx part entier**, par `MIDISendSysex`, vers un port retrouvé par son
+identifiant CoreMIDI au moment de l'envoi.
+
+`CharonCheck audio <bank.syx>` essaie la vraie sortie son, presque muette ; les
+tests automatiques ne le lancent pas, une machine d'intégration n'en a pas.
 
 `Tables.swift` a été engendré depuis `fm.py`, pas recopié à la main.
 
@@ -121,7 +133,7 @@ uv run --with pytest pytest tests/ -v
 | `test_sysex.py` | formats, sommes, découpage, canal |
 | `test_banks.py` | découper deux banks, en composer une troisième |
 | `test_fm.py` | décodage, algorithmes (table de Dexed), raies (Bessel), enveloppes, mélangeur |
-| `test_swift.py` | le noyau Swift contre le Python : sons, lecture, assemblage (macOS seul) |
+| `test_swift.py` | le noyau Swift contre le Python : sons, lecture, assemblage ; polyphonie et envoi CoreMIDI (macOS seul) |
 | `test_midi_loopback.py` | **envoi réel** par le port de bouclage, et absence d'ALSA |
 
 Le test de bouclage envoie un vrai dump de 4104 octets sur « Midi Through » et

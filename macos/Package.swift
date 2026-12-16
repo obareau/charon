@@ -8,7 +8,8 @@ let package = Package(
     platforms: [.macOS("12.3")],
     targets: [
         .target(name: "CharonCore", path: "Sources/CharonCore"),
-        .executableTarget(name: "CharonCheck", dependencies: ["CharonCore"],
+        .target(name: "CharonIO", dependencies: ["CharonCore"], path: "Sources/CharonIO"),
+        .executableTarget(name: "CharonCheck", dependencies: ["CharonCore", "CharonIO"],
                           path: "Sources/CharonCheck"),
     ]
 )

@@ -74,6 +74,15 @@ case "bench" where args.count == 2:                     // 16 notes à la fois
     print(String(format: "16 notes : %.1f %% d'un cœur ; pire bloc %.2f ms sur %.2f",
                  load, worst * 1000, Double(FM.block) / FM.rate * 1000))
 
+case "synth" where args.count == 2:
+    checkSynth(read(args[1]))
+
+case "midi":
+    checkMIDI()
+
+case "audio" where args.count == 2:                     // vraie sortie son, presque muette
+    checkAudio(read(args[1]))
+
 default:
-    fail("usage : CharonCheck inspect|rebuild|render|bench …")
+    fail("usage : CharonCheck inspect|rebuild|render|bench|synth|midi|audio …")
 }

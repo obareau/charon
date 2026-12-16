@@ -29,8 +29,13 @@ def check():
     subprocess.run(build, check=True, capture_output=True, text=True)
     where = subprocess.run([*build, "--show-bin-path"], check=True,
                            capture_output=True, text=True).stdout.strip()
-    return lambda *a: subprocess.run([f"{where}/CharonCheck", *map(str, a)], check=True,
-                                     capture_output=True, text=True).stdout
+
+    def run(*args):
+        r = subprocess.run([f"{where}/CharonCheck", *map(str, args)],
+                           capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr
+        return r.stdout
+    return run
 
 
 def _random_voice(rng, algorithm: int) -> bytes:
@@ -130,3 +135,17 @@ def test_meme_bank_assemblee_octet_pour_octet(check, tmp_path):
     check("rebuild", tmp_path / "a.syx", 5, "31,0,7,7", tmp_path / "b.syx")
     attendu = build_bank([vs[31], vs[0], vs[7], vs[7]], channel=5)
     assert (tmp_path / "b.syx").read_bytes() == attendu
+
+
+def test_polyphonie_temps_reel(check, tmp_path):
+    """Durée, coupure, limiteur, concurrence, zéro allocation sur le fil audio."""
+    (tmp_path / "a.syx").write_bytes(build_bank([EPIANO]))
+    assert "3000 notes" in check("synth", tmp_path / "a.syx")
+
+
+def test_envoi_midi_reel(check):
+    """Vers une destination virtuelle : identité, interruption, débranchement."""
+    sortie = check("midi")
+    if "indisponible" in sortie:
+        pytest.skip("pas de CoreMIDI ici")
+    assert "port disparu" in sortie
