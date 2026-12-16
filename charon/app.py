@@ -65,6 +65,11 @@ QCheckBox::indicator { width: 12px; height: 12px; background: #211E1B;
     border: 1px solid #554D43; border-radius: 2px; }
 QCheckBox::indicator:checked { background: #C2551F; border-color: #8E3C12; }
 
+QSlider::groove:horizontal { background: #554D43; height: 3px; }
+QSlider::sub-page:horizontal { background: #C2551F; }
+QSlider::handle:horizontal { background: #C6BCA8; border: 1px solid #7C7260;
+    width: 10px; margin: -7px 0; border-radius: 2px; }
+
 /* Onglets : intercalaires du panneau */
 QTabWidget::pane { border: 1px solid #554D43; border-radius: 3px; top: -1px;
     background: #322D28; }

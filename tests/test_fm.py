@@ -213,6 +213,8 @@ def test_epiano_decroit_comme_un_piano():
 # ── mélangeur ────────────────────────────────────────────────────────────────
 def test_melangeur_superpose_et_coupe():
     m, un = Mixer(), np.full(44100, 0.1, dtype=np.float32)
+    assert m.volume <= 0.25, "au premier lancement, la préécoute reste discrète"
+    m.volume = 1
     m.add(un)
     m.add(un)
     assert m.read(100) == pytest.approx(0.2)
@@ -226,6 +228,7 @@ def test_melangeur_superpose_et_coupe():
 
 def test_melangeur_limite_le_nombre_de_notes():
     m = Mixer()
+    m.volume = 1
     for _ in range(MAX_VOICES * 2):
         m.add(np.full(44100, 0.01, dtype=np.float32))
     m.read(FADE)

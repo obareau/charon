@@ -1,9 +1,9 @@
 """Panneau de préécoute : un clavier, et la voix qu'on vient de toucher."""
-from PySide6.QtCore import QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QRectF, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QHBoxLayout, QLabel, QPushButton, QSizePolicy,
-    QSpinBox, QVBoxLayout, QWidget,
+    QSlider, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from . import fm
@@ -112,6 +112,16 @@ class PreviewPanel(QWidget):
         self.velocity.setValue(100)
         row.addWidget(self.velocity)
 
+        row.addWidget(self._section("Volume"))
+        self.volume = QSlider(Qt.Horizontal)
+        self.volume.setRange(0, 100)
+        self.volume.setFixedWidth(90)
+        self.volume.valueChanged.connect(self.set_volume)
+        saved = int(QSettings("robotariis", "charon").value("volume", 50))
+        self.volume.setValue(saved)
+        self.set_volume(saved)
+        row.addWidget(self.volume)
+
         stop = QPushButton("Couper")
         stop.clicked.connect(self.stop)
         row.addWidget(stop)
@@ -145,6 +155,11 @@ class PreviewPanel(QWidget):
         self.label.setText(f"{voice.name} · algorithme {voice.algorithm}")
         if self.auto.isChecked():
             self._pending.start()
+
+    def set_volume(self, value: int):
+        """Courbe au carré : l'oreille entend le milieu du curseur comme un milieu."""
+        self.player.mixer.volume = (value / 100) ** 2
+        QSettings("robotariis", "charon").setValue("volume", value)
 
     def stop(self):
         self._pending.stop()        # un son en attente ne doit pas démarrer après

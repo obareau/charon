@@ -22,6 +22,7 @@ class Mixer:
         self._lock = threading.Lock()
         self._notes: list[list] = []        # [échantillons, position]
         self.idle = 0
+        self.volume = 0.25          # −12 dB : une note seule atteint presque le plein
 
     def add(self, samples: np.ndarray, cut: bool = False):
         with self._lock:
@@ -35,6 +36,10 @@ class Mixer:
     def stop(self):
         with self._lock:
             self._release(self._notes)
+
+    def clear(self):
+        with self._lock:
+            self._notes = []
 
     @staticmethod
     def _release(notes):
@@ -51,7 +56,7 @@ class Mixer:
                 n[1] += frames
             self._notes = [n for n in self._notes if n[1] < len(n[0])]
             self.idle = 0 if self._notes else self.idle + frames
-        return np.clip(out, -1, 1, out=out)
+        return np.clip(out, -1, 1, out=out) * np.float32(self.volume)
 
 
 class Player:
@@ -83,7 +88,7 @@ class Player:
             self._stream.start()
         except Exception as exc:                    # noqa: BLE001
             self._stream = None
-            self.mixer = Mixer()
+            self.mixer.clear()
             raise RuntimeError(f"pas de sortie audio ({exc})") from exc
 
     def stop(self):

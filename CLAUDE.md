@@ -28,6 +28,19 @@ intégration continue. Ne pas casser cette séparation.
 
 Détail : [`docs/architecture.md`](docs/architecture.md).
 
+### Version macOS native (`macos/`)
+
+```bash
+bash macos/build_app.sh --install      # → ~/Applications/Charon.app
+```
+
+`CharonCore` porte `sysex.py` et `fm.py` en Swift, sans interface. **Le Python
+est la référence** : toucher à l'un des deux moteurs oblige à toucher à l'autre,
+et `tests/test_swift.py` compare les rendus échantillon par échantillon.
+Dans `Note.render` et `Synth.render`, ni allocation ni attente : c'est le fil audio.
+Compilable avec les seuls Command Line Tools, donc sans XCTest ni
+`@State` (utiliser `@Local`). Pas de `WindowGroup` : il ouvre une fenêtre par fichier.
+
 ## ⚠️ Pièges vérifiés — ne pas les redécouvrir
 
 **`rtmidi` ignore le SysEx en entrée par défaut.** Sans

@@ -93,6 +93,44 @@ paraîtrait plantée.
 
 ---
 
+## `macos/` — la version native
+
+```
+macos/Sources/
+  CharonCore/   ← SysEx, Voice, Tables, Note, Synth.  Ni interface, ni CoreMIDI.
+  CharonIO/     ← AudioOutput (AVAudioEngine), MIDIOutput et MIDIInput (CoreMIDI).
+  Charon/       ← l'app : Model (état), Views (SwiftUI), Table (AppKit).
+  CharonCheck/  ← outil de vérification appelé par les tests.  Non livré.
+```
+
+Le moteur Swift fait le même calcul que `fm.py`, mais **par blocs de 64
+échantillons**, sans allocation ni verrou : il peut tourner sur le fil audio, et
+une note dure tant que la touche est tenue. Seize notes prennent 2,4 % d'un cœur
+sur un Mac M4.
+
+**Le fil audio n'attend jamais.** `Synth` reçoit des ordres de l'interface et
+*tente* seulement le verrou : s'il est pris, l'ordre attend le bloc suivant. Il ne
+libère pas de mémoire non plus, les notes finies partent dans une corbeille que
+l'interface vide. Un essai compte les allocations et exige zéro.
+
+**Le point d'entrée est en AppKit**, pas une `App` SwiftUI : avec `WindowGroup`,
+chaque `.syx` ouvert depuis le Finder faisait apparaître une fenêtre de plus.
+
+**Deux moteurs, et le chaos.** Comparés sur 40 banks réelles (1268 voix audibles),
+Python et Swift donnent les mêmes échantillons, sauf 34 voix à fort feedback
+(4 à 7). Ce n'est pas un défaut : la boucle y est chaotique, et le Python diverge
+autant de lui-même si on décale une phase de 10⁻¹³. Le volume, lui, reste le même.
+
+**Un SysEx part entier**, par `MIDISendSysex`, vers un port retrouvé par son
+identifiant CoreMIDI au moment de l'envoi.
+
+`CharonCheck audio <bank.syx>` essaie la vraie sortie son, presque muette ; les
+tests automatiques ne le lancent pas, une machine d'intégration n'en a pas.
+
+`Tables.swift` a été engendré depuis `fm.py`, pas recopié à la main.
+
+---
+
 ## Tests
 
 ```bash
@@ -104,6 +142,7 @@ uv run --with pytest pytest tests/ -v
 | `test_sysex.py` | formats, sommes, découpage, canal |
 | `test_banks.py` | découper deux banks, en composer une troisième |
 | `test_fm.py` | décodage, algorithmes (table de Dexed), raies (Bessel), enveloppes, mélangeur |
+| `test_swift.py` | le noyau Swift contre le Python : sons, lecture, assemblage ; polyphonie et envoi CoreMIDI (macOS seul) |
 | `test_midi_loopback.py` | **envoi réel** par le port de bouclage, et absence d'ALSA |
 
 Le test de bouclage envoie un vrai dump de 4104 octets sur « Midi Through » et
