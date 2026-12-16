@@ -28,6 +28,13 @@ intégration continue. Ne pas casser cette séparation.
 
 Détail : [`docs/architecture.md`](docs/architecture.md).
 
+### Version macOS native (`macos/`, en cours)
+
+`CharonCore` porte `sysex.py` et `fm.py` en Swift, sans interface. **Le Python
+est la référence** : toucher à l'un des deux moteurs oblige à toucher à l'autre,
+et `tests/test_swift.py` compare les rendus échantillon par échantillon.
+Compilable avec les seuls Command Line Tools, donc sans XCTest ni `@State`.
+
 ## ⚠️ Pièges vérifiés — ne pas les redécouvrir
 
 **`rtmidi` ignore le SysEx en entrée par défaut.** Sans

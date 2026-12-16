@@ -93,6 +93,23 @@ paraîtrait plantée.
 
 ---
 
+## `macos/` — la version native, en cours
+
+```
+macos/Sources/
+  CharonCore/   ← SysEx, Voice, Tables, Note.  Ni interface, ni CoreMIDI.
+  CharonCheck/  ← outil de vérification appelé par les tests.  Non livré.
+```
+
+Le moteur Swift fait le même calcul que `fm.py`, mais **par blocs de 64
+échantillons**, sans allocation ni verrou : il peut tourner sur le fil audio, et
+une note dure tant que la touche est tenue. Seize notes prennent 2,4 % d'un cœur
+sur un Mac M4.
+
+`Tables.swift` a été engendré depuis `fm.py`, pas recopié à la main.
+
+---
+
 ## Tests
 
 ```bash
@@ -104,6 +121,7 @@ uv run --with pytest pytest tests/ -v
 | `test_sysex.py` | formats, sommes, découpage, canal |
 | `test_banks.py` | découper deux banks, en composer une troisième |
 | `test_fm.py` | décodage, algorithmes (table de Dexed), raies (Bessel), enveloppes, mélangeur |
+| `test_swift.py` | le noyau Swift contre le Python : sons, lecture, assemblage (macOS seul) |
 | `test_midi_loopback.py` | **envoi réel** par le port de bouclage, et absence d'ALSA |
 
 Le test de bouclage envoie un vrai dump de 4104 octets sur « Midi Through » et
