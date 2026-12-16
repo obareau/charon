@@ -9,6 +9,8 @@ let package = Package(
     targets: [
         .target(name: "CharonCore", path: "Sources/CharonCore"),
         .target(name: "CharonIO", dependencies: ["CharonCore"], path: "Sources/CharonIO"),
+        .executableTarget(name: "Charon", dependencies: ["CharonCore", "CharonIO"],
+                          path: "Sources/Charon"),
         .executableTarget(name: "CharonCheck", dependencies: ["CharonCore", "CharonIO"],
                           path: "Sources/CharonCheck"),
     ]

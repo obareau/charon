@@ -184,8 +184,42 @@ func checkMIDI() {
     expect(wait(3) { result != nil } && result == .failure(.vanished), "envoyer vers un port disparu échoue clairement")
 }
 
+/// Un clavier virtuel joue ; seules ses notes doivent arriver.
+func checkKeyboard() {
+    var client = MIDIClientRef(), source = MIDIEndpointRef()
+    let name = "Clavier essai \(getpid())"
+    guard MIDIClientCreateWithBlock("essai clavier" as CFString, &client, nil) == noErr,
+          MIDISourceCreateWithProtocol(client, name as CFString, ._1_0, &source) == noErr,
+          let input = try? MIDIInput() else { return }
+    func play(_ words: [UInt32]) {
+        var list = MIDIEventList()
+        let packet = MIDIEventListInit(&list, ._1_0)
+        _ = MIDIEventListAdd(&list, MemoryLayout<MIDIEventList>.size, packet, 0, words.count, words)
+        MIDIReceivedEventList(source, &list)
+    }
+    var events: [MIDIInput.Event] = []
+    input.onEvent = { events.append($0) }
+    guard let seen = input.sources.first(where: { $0.contains(name) }) else {
+        fail("ÉCHEC : le clavier virtuel n'apparaît pas")
+    }
+    play([0x2090_3C64])
+    _ = wait(0.3) { false }
+    expect(events.isEmpty, "aucun clavier choisi : rien n'est joué")
+
+    input.listen(to: .named(seen))
+    // note, horloge, SysEx dont le 2e mot ressemble à une note, note à vélocité 0, relâchement
+    play([0x2090_3C64, 0x10F8_0000, 0x3016_2090, 0x2090_4040, 0x2095_3C00, 0x2080_4000, 0x20B0_7B00])
+    _ = wait(2) { events.count >= 4 }
+    _ = wait(0.1) { false }
+    expect(events == [.on(note: 60, velocity: 100), .off(note: 60), .off(note: 64), .allOff],
+           "les notes du clavier arrivent, et elles seules")
+    input.listen(to: .none)
+    MIDIEndpointDispose(source)
+}
+
 func checkAudio(_ messages: [Message]) {
     let output = AudioOutput()
+    output.volume = 0.25
     do { try output.open() } catch { fail("ÉCHEC : \(error.localizedDescription)") }
     expect(output.isOpen, "la sortie s'ouvre")
     // niveau 1 sur toute la ligne : quasi inaudible, mais bien joué
@@ -195,5 +229,6 @@ func checkAudio(_ messages: [Message]) {
     expect(wait(16) { !output.isOpen }, "la sortie se referme après dix secondes de silence")
     do { try output.open() } catch { fail("ÉCHEC : \(error.localizedDescription)") }
     expect(output.isOpen, "et se rouvre")
+    expect(output.volume == 0.25, "le volume survit à la fermeture")
     output.close()
 }

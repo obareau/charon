@@ -28,6 +28,21 @@ uv run charon
 | **macOS** | CoreMIDI | rien à installer, le Volca apparaît dès qu'il est branché |
 | **Windows** | WinMM | — |
 
+### L'app macOS native
+
+Même usage, sans Python ni uv, sur macOS 12.3 et plus (Apple Silicon et Intel).
+Elle se construit avec les seuls Command Line Tools :
+
+```bash
+bash macos/build_app.sh --install      # → ~/Applications/Charon.app
+```
+
+![Charon natif — atelier de banks](docs/capture-macos.png)
+
+En plus de ce qui suit, une note y dure **tant que la touche est tenue**, les voix
+se jouent depuis un **clavier MIDI**, et une bank passe de l'onglet d'envoi à
+l'atelier d'un clic.
+
 ## Onglet « Envoyer des fichiers »
 
 - liste les **ports MIDI réels** du système, avec suivi des branchements à chaud
@@ -65,6 +80,7 @@ sans machine branchée. Sous les onglets, commun aux deux :
 - un clic sur une voix, ou les flèches ↑ ↓ dans une liste, la fait entendre
 - le clavier de cinq octaves la joue à une autre hauteur, et retient la note
 - **tenue** (brève, 1 s, 3 s) pour juger aussi bien une percussion qu'une nappe
+- **volume** propre à la préécoute, retenu d'une fois sur l'autre
 - décocher « jouer à la sélection » pour travailler en silence
 
 Les 32 algorithmes, la réaction, les enveloppes, la mise à l'échelle du clavier,
@@ -87,7 +103,7 @@ morceaux d'un seul : 4104 octets font déjà ~1,3 s à 31250 bauds.
 uv run --with pytest pytest tests/ -v
 ```
 
-81 tests, dont un d'intégration qui envoie un vrai dump de 4104 octets par le
+Une centaine de tests, dont un d'intégration qui envoie un vrai dump de 4104 octets par le
 port de bouclage MIDI et vérifie qu'il revient identique. Il s'ignore
 proprement là où ce port n'existe pas (macOS, Windows).
 

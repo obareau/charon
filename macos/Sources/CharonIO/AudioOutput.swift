@@ -42,6 +42,12 @@ public final class AudioOutput {
         engine.stop()
     }
 
+    /// 0…1, appliqué en aval du synthé : aussi aux notes déjà en cours.
+    public var volume: Float {
+        get { engine.mainMixerNode.outputVolume }
+        set { engine.mainMixerNode.outputVolume = newValue }
+    }
+
     public var isOpen: Bool { engine.isRunning }
 
     private func connect() {

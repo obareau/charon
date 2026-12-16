@@ -20,6 +20,13 @@ public struct Voice: Equatable {
     let pitchModSens: Int
     let transpose: Int                          // 24 = aucune
 
+    /// Aucune porteuse n'a de niveau : c'est le cas des voix de remplissage.
+    public var isMute: Bool {
+        Algorithm.all[algorithm - 1].carriers.allSatisfy {
+            operators[$0 - 1].outputLevel == 0 || operators[$0 - 1].levels.allSatisfy { $0 == 0 }
+        }
+    }
+
     /// Une voix de bank (128 octets compressés).
     public init?(packed p: [UInt8]) {
         guard p.count == SysEx.packedSize else { return nil }

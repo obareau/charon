@@ -79,6 +79,7 @@ case "synth" where args.count == 2:
 
 case "midi":
     checkMIDI()
+    checkKeyboard()
 
 case "audio" where args.count == 2:                     // vraie sortie son, presque muette
     checkAudio(read(args[1]))

@@ -93,12 +93,13 @@ paraîtrait plantée.
 
 ---
 
-## `macos/` — la version native, en cours
+## `macos/` — la version native
 
 ```
 macos/Sources/
   CharonCore/   ← SysEx, Voice, Tables, Note, Synth.  Ni interface, ni CoreMIDI.
-  CharonIO/     ← AudioOutput (AVAudioEngine), MIDIOutput (CoreMIDI).
+  CharonIO/     ← AudioOutput (AVAudioEngine), MIDIOutput et MIDIInput (CoreMIDI).
+  Charon/       ← l'app : Model (état), Views (SwiftUI), Table (AppKit).
   CharonCheck/  ← outil de vérification appelé par les tests.  Non livré.
 ```
 
@@ -111,6 +112,14 @@ sur un Mac M4.
 *tente* seulement le verrou : s'il est pris, l'ordre attend le bloc suivant. Il ne
 libère pas de mémoire non plus, les notes finies partent dans une corbeille que
 l'interface vide. Un essai compte les allocations et exige zéro.
+
+**Le point d'entrée est en AppKit**, pas une `App` SwiftUI : avec `WindowGroup`,
+chaque `.syx` ouvert depuis le Finder faisait apparaître une fenêtre de plus.
+
+**Deux moteurs, et le chaos.** Comparés sur 40 banks réelles (1268 voix audibles),
+Python et Swift donnent les mêmes échantillons, sauf 34 voix à fort feedback
+(4 à 7). Ce n'est pas un défaut : la boucle y est chaotique, et le Python diverge
+autant de lui-même si on décale une phase de 10⁻¹³. Le volume, lui, reste le même.
 
 **Un SysEx part entier**, par `MIDISendSysex`, vers un port retrouvé par son
 identifiant CoreMIDI au moment de l'envoi.
