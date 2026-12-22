@@ -97,9 +97,10 @@ paraîtrait plantée.
 
 ```
 macos/Sources/
-  CharonCore/   ← SysEx, Voice, Tables, Note, Synth.  Ni interface, ni CoreMIDI.
+  CharonCore/   ← SysEx, Voice, Tables, Layout, Note, Synth.  Ni interface, ni CoreMIDI.
   CharonIO/     ← AudioOutput (AVAudioEngine), MIDIOutput et MIDIInput (CoreMIDI).
-  Charon/       ← l'app : Model (état), Views (SwiftUI), Table (AppKit).
+  Charon/       ← l'app : Model (état), Views (SwiftUI), Table (AppKit), et les
+                   objets dessinés : Machine, Gauges, Crossing, Motif.
   CharonCheck/  ← outil de vérification appelé par les tests.  Non livré.
 ```
 
@@ -122,7 +123,14 @@ Python et Swift donnent les mêmes échantillons, sauf 34 voix à fort feedback
 autant de lui-même si on décale une phase de 10⁻¹³. Le volume, lui, reste le même.
 
 **Un SysEx part entier**, par `MIDISendSysex`, vers un port retrouvé par son
-identifiant CoreMIDI au moment de l'envoi.
+identifiant CoreMIDI au moment de l'envoi. `Job.fraction` lit `bytesToSend`, que
+CoreMIDI fait descendre pendant l'envoi : la barque montre les octets partis, pas
+une durée estimée.
+
+**Les cadrans ne touchent pas au son.** Le fil audio note la crête du bloc et les
+niveaux des six opérateurs, et les publie quand il tient déjà le verrou.
+`Gauges` les relit trente fois par seconde, seulement tant qu'il y a du son, et
+redessine deux vues AppKit sans réveiller SwiftUI.
 
 `CharonCheck audio <bank.syx>` essaie la vraie sortie son, presque muette ; les
 tests automatiques ne le lancent pas, une machine d'intégration n'en a pas.

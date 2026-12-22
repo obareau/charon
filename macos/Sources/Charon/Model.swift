@@ -9,6 +9,7 @@ final class Model: ObservableObject {
 
     struct Bank {
         var caption = "aucune"
+        var file = ""
         var voices: [[UInt8]] = []
         var selection = IndexSet()
         var rows: [[String]] { voices.enumerated().map { [Model.label($0, $1)] } }
@@ -27,6 +28,9 @@ final class Model: ObservableObject {
     @Published var channel = 0                          // 0 : ne pas toucher
     @Published var delay = 200                          // ms entre deux messages
     @Published private(set) var job: MIDIOutput.Job?
+    /// Où en est la barque.
+    enum Trip { case docked, crossing(MIDIOutput.Job, Int), arrived(Int), stranded(Double) }
+    @Published private(set) var trip = Trip.docked
 
     // envoi de fichiers
     @Published private(set) var files: [File] = []
@@ -48,11 +52,16 @@ final class Model: ObservableObject {
     @Published var volume = 50.0 { didSet { applyVolume() } }
     @Published private(set) var note = 60
     @Published private(set) var heldNotes: Set<Int> = []
+    /// Note que la préécoute tient en ce moment.
+    @Published private(set) var previewNote: Int?
+    private var previewEnd: DispatchWorkItem?
     @Published private(set) var inputs: [String] = []
     @Published var input = "" { didSet { chooseInput() } }      // "" : aucun, "*" : tous
 
     private let output: MIDIOutput?, keyboard: MIDIInput?
     private let audio = AudioOutput()
+    /// Les cadrans : ils ne tournent que pendant qu'il y a du son.
+    lazy var gauges = Gauges(audio)
     private let defaults = UserDefaults.standard
     private static let mouseKeys = 1000, previewKey = 2000     // à côté des notes MIDI
 
@@ -187,12 +196,18 @@ final class Model: ObservableObject {
         job = output.send(messages, to: destination, delay: Double(delay) / 1000, progress: { [weak self] n in
             self?.say("   \(n)/\(messages.count) — \(messages[n - 1].count) o")
         }, completion: { [weak self] result in
+            let reached = self?.job?.fraction ?? 0
             self?.job = nil
             switch result {
-            case .success(let n): self?.say("✓ \(n) message(s) transmis.")
-            case .failure(let failure): self?.say("✗ \(failure.errorDescription ?? "échec de l'envoi")")
+            case .success(let n):
+                self?.trip = .arrived(n)
+                self?.say("✓ \(n) message(s) transmis.")
+            case .failure(let failure):
+                self?.trip = .stranded(reached)
+                self?.say("✗ \(failure.errorDescription ?? "échec de l'envoi")")
             }
         })
+        if let job { trip = .crossing(job, messages.count) }
     }
 
     func cancelSending() { job?.cancel() }
@@ -226,6 +241,7 @@ final class Model: ObservableObject {
         }
         self[keyPath: side] = Bank(
             caption: "\(file) — \(bank.status)\(note)",
+            file: file,
             voices: voices)
         say("＋ \(file) — 32 voix")
     }
@@ -307,10 +323,20 @@ final class Model: ObservableObject {
         do {
             try audio.open()
             audio.synth.noteOn(voice, note: note, velocity: velocity, key: key, hold: hold, cutOthers: cut)
+            gauges.wake()
+            if let hold { showPreview(note, hold) }
         } catch {
             auto = false                                // une fois suffit, pas à chaque clic
             say("✗ préécoute : \(error.localizedDescription)")
         }
+    }
+
+    private func showPreview(_ note: Int, _ hold: Double) {
+        previewEnd?.cancel()
+        previewNote = note
+        let end = DispatchWorkItem { [weak self] in self?.previewNote = nil }
+        previewEnd = end
+        DispatchQueue.main.asyncAfter(deadline: .now() + hold, execute: end)
     }
 
     /// Courbe au carré : l'oreille entend le milieu du curseur comme un milieu.
@@ -322,6 +348,8 @@ final class Model: ObservableObject {
     func silence() {
         audio.synth.stop()
         heldNotes = []
+        previewEnd?.cancel()
+        previewNote = nil
     }
 
     /// Clavier à l'écran : `nil` quand la souris se relève.

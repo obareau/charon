@@ -22,7 +22,13 @@ struct ContentView: View {
                 .overlay(Rectangle().stroke(Color(hex: Theme.edge), lineWidth: 1))
             }
             PreviewView(model: model)
-            Screen(lines: model.log)
+            HStack(spacing: 0) {
+                Screen(lines: model.log)
+                Rectangle().fill(Color(hex: 0x1C1916)).frame(width: 2)
+                Crossing(trip: model.trip).frame(width: 400)
+            }
+            .frame(height: 104)
+            .overlay(Rectangle().stroke(Color(hex: 0x1C1916), lineWidth: 2))
         }
         .padding(16)
         .background(Color(hex: Theme.chassis).ignoresSafeArea())
@@ -156,13 +162,18 @@ struct WorkshopView: View {
                 }
                 .frame(width: 60)
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        SectionLabel("Bank en construction")
-                        Spacer()
-                        Faint("\(model.chosen.count) / 32")
+                    Cartridge(seed: model.chosen.isEmpty ? nil : model.chosen.map(\.label).joined()) {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack {
+                                Text("TA BANK").foregroundColor(Color(hex: model.chosen.isEmpty ? Theme.section : 0x8A3A12))
+                                Spacer(minLength: 4)
+                                Text("\(model.chosen.count) / 32").foregroundColor(Color(hex: model.chosen.isEmpty ? Theme.faint : Theme.chassis))
+                            }
+                            .font(Theme.mono(10, .bold))
+                            Slots(filled: model.chosen.count).equatable().frame(height: 20)
+                        }
                     }
-                    wide("Vider", model.clearChosen).disabled(model.chosen.isEmpty)
-                    Faint("les places libres seront muettes").lineLimit(1)
+                    .help("Les places libres seront muettes")
                     Table(columns: [.init(title: "Voix")],
                           rows: model.chosen.enumerated().map { [String(format: "%02d ← ", $0 + 1) + $1.label] },
                           label: "Bank en construction", selection: $model.chosenSelection,
@@ -171,6 +182,7 @@ struct WorkshopView: View {
                 }
             }
             HStack(spacing: 8) {
+                Button("Vider la bank") { model.clearChosen() }.buttonStyle(KeyStyle()).disabled(model.chosen.isEmpty)
                 Spacer()
                 Button("Enregistrer la bank…") { model.saveBank() }.buttonStyle(KeyStyle())
                     .disabled(model.chosen.isEmpty)
@@ -184,9 +196,20 @@ struct WorkshopView: View {
                         _ selection: Binding<IndexSet>) -> some View {
         let bank = model[keyPath: side]
         return VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(title)
-            wide("Charger une bank…") { model.loadBank(side) }
-            Faint(bank.caption).lineLimit(1).truncationMode(.middle).help(bank.caption)
+            Button { model.loadBank(side) } label: {
+                Cartridge(seed: bank.voices.isEmpty ? nil : bank.file) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title.uppercased()).font(Theme.mono(10, .bold))
+                            .foregroundColor(Color(hex: bank.voices.isEmpty ? Theme.section : 0x8A3A12))
+                        Text(bank.voices.isEmpty ? "Charger une bank…" : (bank.file as NSString).deletingPathExtension)
+                            .font(Theme.mono(11, .bold)).lineLimit(1).truncationMode(.middle)
+                            .foregroundColor(Color(hex: bank.voices.isEmpty ? Theme.ink : Theme.chassis))
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .help(bank.voices.isEmpty ? "Clique pour choisir une bank, ou dépose un .syx ici" : "\(bank.caption). Clique pour en changer")
+            .accessibilityLabel(bank.voices.isEmpty ? "\(title), vide. Charger une bank" : "\(title), \(bank.caption). Changer de bank")
             Table(columns: [.init(title: "Voix")], rows: bank.rows, label: title, selection: selection,
                   onTouch: { if $0 < bank.voices.count { model.touch(bank.voices[$0]) } })
         }
@@ -204,49 +227,68 @@ struct WorkshopView: View {
     }
 }
 
+/// Le panneau de l'instrument : algorithme, écran de la voix, cadran, faders, clavier.
 struct PreviewView: View {
     @ObservedObject var model: Model
 
     var body: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 10) {
-                SectionLabel("Préécoute")
-                Faint(model.caption).lineLimit(1)
-                Spacer(minLength: 8)
-                Toggle("jouer à la sélection", isOn: $model.auto).toggleStyle(.checkbox)
-                    .font(Theme.mono(11)).fixedSize()
-                SectionLabel("Tenue")
-                Picker("Tenue", selection: $model.hold) {
-                    Text("brève").tag(0.25)
-                    Text("1 s").tag(1.0)
-                    Text("3 s").tag(3.0)
-                }
-                .labelsHidden().frame(width: 80)
-                SectionLabel("Vélocité")
-                Slider(value: Binding(get: { Double(model.velocity) }, set: { model.velocity = Int($0) }), in: 1...127)
-                    .frame(width: 90)
-                Faint("\(model.velocity)").frame(width: 26, alignment: .trailing)
-                Button("Couper") { model.silence() }.buttonStyle(KeyStyle())
-            }
-            KeyboardView(model: model)
-            HStack(spacing: 10) {
-                SectionLabel("Clavier MIDI")
-                Picker("Clavier MIDI", selection: $model.input) {
-                    Text("aucun").tag("")
-                    Text("toutes les entrées").tag("*")
-                    ForEach(Array(Set(model.inputs)).sorted(), id: \.self) { Text($0).tag($0) }
-                    if !["", "*"].contains(model.input) && !model.inputs.contains(model.input) {
-                        Text("\(model.input) (débranché)").tag(model.input)
+        VStack(spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                AlgorithmView(voice: model.voice, gauges: model.gauges).frame(width: 250)
+                VStack(alignment: .leading, spacing: 9) {
+                    display
+                    HStack(spacing: 6) {
+                        LampKey(title: "Auto", lit: model.auto) { model.auto.toggle() }
+                            .help("Jouer chaque voix dès qu'on la choisit")
+                        Spacer(minLength: 0)
+                        ForEach([0.25, 1, 3], id: \.self) { t in
+                            LampKey(title: t < 1 ? "bref" : "\(Int(t)) s", lit: model.hold == t) { model.hold = t }
+                                .help("Durée de la note jouée à la sélection")
+                        }
+                        Button("Couper") { model.silence() }.buttonStyle(KeyStyle())
+                    }
+                    HStack(spacing: 8) {
+                        SectionLabel("Clavier MIDI")
+                        keyboards
                     }
                 }
-                .labelsHidden().frame(maxWidth: 260)
-                Faint("joue la voix choisie ci-dessus")
-                Spacer()
-                SectionLabel("Volume")
-                Slider(value: $model.volume, in: 0...100).frame(width: 160)
-                    .accessibilityLabel("Volume de la préécoute")
+                VUMeter(gauges: model.gauges).frame(width: 150)
+                Fader(label: "VÉLOCITÉ", value: Binding(get: { Double(model.velocity) }, set: { model.velocity = Int($0.rounded()) }),
+                      range: 1...127, normal: 100)
+                Fader(label: "VOLUME", value: $model.volume, range: 0...100, normal: 50)
+            }
+            .frame(height: 122)
+            KeyboardView(model: model)
+        }
+    }
+
+    private var display: some View {
+        VStack(alignment: .leading, spacing: -3) {
+            Text(model.voice?.name ?? "CHARON").font(Theme.lcdLarge)
+            Text(model.voice.map { v in
+                "algorithme \(v.algorithm)" + (v.feedback > 0 ? " · feedback \(v.feedback)" : "") + (v.isMute ? " · muette" : "")
+            } ?? model.caption).font(Theme.lcdFont)
+        }
+        .lineLimit(1)
+        .foregroundColor(Color(hex: Theme.lcdInk))
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, minHeight: 50, maxHeight: 50, alignment: .leading)
+        .background(Color(hex: Theme.lcd))
+        .overlay(Rectangle().stroke(Color(hex: 0x1C1916), lineWidth: 2))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var keyboards: some View {
+        Picker("Clavier MIDI", selection: $model.input) {
+            Text("aucun").tag("")
+            Text("toutes les entrées").tag("*")
+            ForEach(Array(Set(model.inputs)).sorted(), id: \.self) { Text($0).tag($0) }
+            if !["", "*"].contains(model.input) && !model.inputs.contains(model.input) {
+                Text("\(model.input) (débranché)").tag(model.input)
             }
         }
+        .labelsHidden()
+        .help("Un clavier branché au Mac joue la voix choisie")
     }
 }
 
@@ -275,30 +317,37 @@ struct KeyboardView: View {
     var body: some View {
         GeometryReader { geo in
             Canvas { context, size in
-                let lit = model.heldNotes.isEmpty ? [model.note] : model.heldNotes
-                let line = Color(hex: Theme.chassis)
+                let held = model.heldNotes.union(model.previewNote.map { [$0] } ?? [])
+                context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(hex: 0x120F0D)))
                 for n in Self.whites {
-                    let r = Self.rect(n, size), on = lit.contains(n)
-                    context.fill(Path(r), with: .color(Color(hex: on ? Theme.orange : 0xE4DAC6)))
-                    context.stroke(Path(r), with: .color(line), lineWidth: 1)
+                    // tenue, la touche s'enfonce : on ne voit plus sa tranche
+                    let r = Self.rect(n, size).insetBy(dx: 0.75, dy: 0), down = held.contains(n)
+                    context.fill(Path(roundedRect: r, cornerRadius: 3), with: .color(Color(hex: 0x7C7260)))
+                    let top = Path(roundedRect: CGRect(x: r.minX, y: 0, width: r.width, height: r.height - (down ? 1 : 5)), cornerRadius: 3)
+                    context.fill(top, with: .color(Color(hex: down ? Theme.orange : n == model.note ? 0xE8B48E : 0xEDE3CE)))
+                    context.fill(top, with: .linearGradient(Gradient(colors: [.black.opacity(down ? 0.4 : 0.22), .clear]),
+                                                            startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height * (down ? 0.5 : 0.22))))
                     if n % 12 == 0 {
                         context.draw(Text("do\(n / 12 - 2)").font(Theme.mono(9))
-                            .foregroundColor(Color(hex: on ? 0xFFF1E2 : 0x7C7260)),
-                                     at: CGPoint(x: r.midX, y: r.maxY - 9))
+                            .foregroundColor(Color(hex: down ? 0xFFF1E2 : 0x6B6150)), at: CGPoint(x: r.midX, y: r.maxY - 14))
                     }
                 }
                 for n in Self.notes where Self.black.contains(n % 12) {
-                    let r = Path(Self.rect(n, size))
-                    context.fill(r, with: .color(Color(hex: lit.contains(n) ? Theme.orange : 0x1C1916)))
-                    context.stroke(r, with: .color(line), lineWidth: 1)
+                    let r = Self.rect(n, size), down = held.contains(n)
+                    context.fill(Path(roundedRect: r.insetBy(dx: -1, dy: 0).offsetBy(dx: 1, dy: down ? 0 : 2), cornerRadius: 2), with: .color(.black.opacity(0.45)))
+                    context.fill(Path(roundedRect: r, cornerRadius: 2), with: .color(Color(hex: 0x0C0A09)))
+                    let top = CGRect(x: r.minX + 2, y: 0, width: r.width - 4, height: r.height - (down ? 2 : 7))
+                    context.fill(Path(roundedRect: top, cornerRadius: 2), with: .color(Color(hex: down ? Theme.orange : n == model.note ? 0x8A4A22 : 0x2E2925)))
+                    context.fill(Path(CGRect(x: top.minX + 1, y: top.maxY - 2, width: top.width - 2, height: 1)), with: .color(.white.opacity(0.22)))
                 }
+                context.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: 2)), with: .color(Color(hex: 0x6E2E0C)))
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0)
                 .onChanged { model.press(Self.note(at: $0.location, geo.size)) }
                 .onEnded { _ in model.press(nil) })
         }
-        .frame(height: 62)
+        .frame(height: 70)
         .accessibilityLabel("Clavier de préécoute")
     }
 }
@@ -321,9 +370,7 @@ struct Screen: View {
             }
             .onChange(of: lines) { proxy.scrollTo($0.count - 1, anchor: .bottom) }
         }
-        .frame(height: 104)
         .background(Color(hex: Theme.lcd))
-        .overlay(Rectangle().stroke(Color(hex: 0x1C1916), lineWidth: 2))
         .environment(\.colorScheme, .light)
     }
 }

@@ -16,12 +16,18 @@ enum Theme {
     }
 
     /// Police de l'écran, embarquée ; sans elle on retombe sur Menlo, lisible.
-    static let lcdFont: Font = {
+    static let lcdFont = lcd(13), lcdLarge = lcd(22)
+
+    private static func lcd(_ size: CGFloat) -> Font {
+        dots ? .custom("DotGothic16-Regular", size: size) : mono(size - 1)
+    }
+
+    private static let dots: Bool = {
         if let url = Bundle.main.url(forResource: "DotGothic16-Regular", withExtension: "ttf"),
            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil) {
-            return .custom("DotGothic16-Regular", size: 13)
+            return true
         }
-        return mono(12)
+        return false
     }()
 }
 
@@ -53,9 +59,12 @@ struct KeyStyle: ButtonStyle {
                 .foregroundColor(Color(hex: enabled ? (main ? 0xFFF1E2 : Theme.chassis) : 0x7A7264))
                 .padding(.horizontal, 13).padding(.vertical, 7)
                 .background(RoundedRectangle(cornerRadius: 3).fill(Color(hex: face)))
+                .overlay(alignment: .top) {
+                    Rectangle().fill(Color.white.opacity(enabled && !configuration.isPressed ? 0.35 : 0)).frame(height: 1).padding(.horizontal, 2)
+                }
                 .background(RoundedRectangle(cornerRadius: 3).fill(Color(hex: rim))
-                    .offset(y: configuration.isPressed ? 0 : 2))
-                .offset(y: configuration.isPressed ? 1 : 0)
+                    .offset(y: configuration.isPressed ? 0 : 3))
+                .offset(y: configuration.isPressed ? 2 : 0)
                 .contentShape(Rectangle())
         }
     }

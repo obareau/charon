@@ -46,11 +46,23 @@ Ou construis-la toi-même, avec les seuls Command Line Tools :
 bash macos/build_app.sh --install      # → ~/Applications/Charon.app
 ```
 
-![Charon natif — envoi de fichiers](docs/capture-macos.png)
+![Charon natif — l'atelier de banks pendant un envoi](docs/capture-macos.png)
 
 En plus de ce qui suit, une note y dure **tant que la touche est tenue**, les voix
 se jouent depuis un **clavier MIDI**, et une bank passe de l'onglet d'envoi à
 l'atelier d'un clic.
+
+Depuis la 1.1.0, l'app ressemble à la machine, et ce qui est dessiné est vrai :
+
+- chaque bank est une **cartouche** ; son étiquette tramée vient du nom du fichier,
+  donc la même bank garde toujours la même
+- l'**algorithme** de la voix, comme sur le capot du DX7 : chaque opérateur se
+  remplit au niveau de son enveloppe. En orange ceux qu'on entend, en jaune ceux
+  qui les modulent
+- un **vumètre à aiguille** montre le niveau de la préécoute, avant le volume
+- pendant un envoi, **Charon traverse le fleuve** : sa barque est là où en sont les
+  octets réellement partis. Un envoi interrompu la laisse au milieu
+- vélocité et volume sont des **faders** ; double-clic pour revenir au réglage d'origine
 
 ## Onglet « Envoyer des fichiers »
 

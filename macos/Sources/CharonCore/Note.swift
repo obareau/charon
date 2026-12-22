@@ -45,6 +45,8 @@ public final class Note {
     private var held = true, releasePending = false
     /// Niveau de la porteuse la plus forte à la fin du dernier bloc.
     public private(set) var loudness = 0.0
+    /// Niveau d'un opérateur (0 = OP1) à la fin du dernier bloc.
+    func operatorGain(_ i: Int) -> Double { ops[i].gainEnd }
 
     public init(voice: Voice, note played: Int, velocity: Int) {
         let note = played + voice.transpose - 24

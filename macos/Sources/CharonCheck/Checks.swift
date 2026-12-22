@@ -45,6 +45,31 @@ private func pull(_ s: Synth, _ frames: Int, sizes: [Int] = [512]) -> [Float] {
 
 func checkSynth(_ messages: [Message]) {
     let voice = firstVoice(messages), second = Int(FM.rate)
+    do {
+        for (n, a) in Algorithm.all.enumerated() {
+            let p = a.places
+            for i in 1...6 {
+                for j in 1...6 where j != i && p[i].row == p[j].row && abs(p[i].column - p[j].column) < 0.99 {
+                    fail("ÉCHEC : algorithme \(n + 1), OP\(i) et OP\(j) se recouvrent")
+                }
+                for m in a.modulators[i] where p[m].row <= p[i].row { fail("ÉCHEC : algorithme \(n + 1), OP\(m) sous sa cible") }
+            }
+        }
+        expect(true, "les 32 algorithmes se dessinent sans recouvrement")
+    }
+    do {
+        let s = Synth()
+        _ = pull(s, 1000)
+        expect(s.readMeters().peak == 0, "cadrans au repos : rien")
+        s.noteOn(voice, note: 60, velocity: 100, key: 60)
+        let top = Double(pull(s, second / 4).reduce(0) { max($0, abs($1)) })
+        let m = s.readMeters()
+        expect(abs(m.peak - top) < 0.05 && m.operators.contains { $0 > 0.01 }, "la crête lue est celle du son (\(m.peak), \(top))")
+        s.stop()
+        _ = pull(s, second / 4); _ = s.readMeters(); _ = pull(s, 1000)
+        let rest = s.readMeters()
+        expect(rest.peak == 0 && rest.operators.allSatisfy { $0 == 0 }, "et tout retombe à zéro")
+    }
     func peak<S: Sequence>(_ x: S) -> Float where S.Element == Float { x.reduce(0) { max($0, abs($1)) } }
     func jump(_ x: [Float]) -> Float { zip(x, x.dropFirst()).reduce(0) { max($0, abs($1.1 - $1.0)) } }
 
@@ -161,8 +186,11 @@ func checkMIDI() {
     let bank = SysEx.buildBank([SysEx.emptyVoice], channel: 3)!
     let small: [UInt8] = [0xF0, 0x43, 0x10, 0x01, 0x05, 0xF7]
     var result: Result<Int, MIDIOutput.Failure>?, steps: [Int] = []
-    midi.send([bank, small], to: machine.id, delay: 0.1, progress: { steps.append($0) }) { result = $0 }
-    _ = wait(10) { result != nil }
+    let crossing = midi.send([bank, small], to: machine.id, delay: 0.1, progress: { steps.append($0) }) { result = $0 }
+    var seen: [Double] = []
+    _ = wait(10) { seen.append(crossing.fraction); return result != nil }
+    expect(seen == seen.sorted() && seen.last == 1 && Set(seen).count > 5,
+           "l'avancement suit les octets partis (\(Set(seen).count) paliers)")
     _ = wait(0.3) { false }
     lock.lock()
     expect(result == .success(2) && steps == [1, 2], "deux messages envoyés, avancement suivi")

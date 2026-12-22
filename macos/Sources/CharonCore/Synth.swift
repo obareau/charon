@@ -41,6 +41,11 @@ public final class Synth: @unchecked Sendable {
     private let mix = UnsafeMutablePointer<Double>.allocate(capacity: FM.block)
     private var position = FM.block, age = 0, gain = 1.0
 
+    /// Ce qui s'affiche : crête et niveaux des opérateurs de la note la plus récente.
+    private let gains = UnsafeMutablePointer<Double>.allocate(capacity: 6)          // fil audio
+    private let shownGains = UnsafeMutablePointer<Double>.allocate(capacity: 6)     // sous verrou
+    private var blockPeak = 0.0, shownPeak = 0.0
+
     /// Nombre de notes en cours et blocs de silence écoulés, écrits sous verrou.
     private var sounding = 0, quietBlocks = 0
 
@@ -49,6 +54,8 @@ public final class Synth: @unchecked Sendable {
         slots.initialize(repeating: Slot(), count: Self.slotCount)
         noteBuffer.initialize(repeating: 0, count: FM.block)
         mix.initialize(repeating: 0, count: FM.block)
+        gains.initialize(repeating: 0, count: 6)
+        shownGains.initialize(repeating: 0, count: 6)
     }
 
     /// À ne détruire qu'une fois la sortie audio arrêtée.
@@ -58,6 +65,7 @@ public final class Synth: @unchecked Sendable {
         for i in 0..<Self.slotCount { slots[i].note?.release() }
         lock.deallocate(); commands.deallocate(); trash.deallocate()
         slots.deallocate(); noteBuffer.deallocate(); mix.deallocate()
+        gains.deallocate(); shownGains.deallocate()
     }
 
     // MARK: - Côté interface
@@ -82,6 +90,18 @@ public final class Synth: @unchecked Sendable {
         os_unfair_lock_lock(lock)
         defer { os_unfair_lock_unlock(lock) }
         return pending > 0 || sounding > 0 ? 0 : Double(quietBlocks) / FM.blocksPerSecond
+    }
+
+    /// Pour les cadrans. `peak` : crête depuis la dernière lecture, avant le volume ;
+    /// `operators` : niveau des six opérateurs, OP1 en premier. Un seul lecteur.
+    public func readMeters() -> (peak: Double, operators: [Double]) {
+        os_unfair_lock_lock(lock)
+        let peak = shownPeak
+        shownPeak = 0
+        var gains = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+        withUnsafeMutableBytes(of: &gains) { $0.copyMemory(from: UnsafeRawBufferPointer(start: shownGains, count: 48)) }
+        os_unfair_lock_unlock(lock)
+        return (peak, [gains.0, gains.1, gains.2, gains.3, gains.4, gains.5])
     }
 
     @discardableResult
@@ -129,6 +149,9 @@ public final class Synth: @unchecked Sendable {
                 }
             }
             sounding = active
+            shownPeak = max(shownPeak, blockPeak)
+            blockPeak = 0
+            shownGains.update(from: gains, count: 6)
             quietBlocks = active > 0 ? 0 : quietBlocks + 1
             os_unfair_lock_unlock(lock)
         }
@@ -136,6 +159,19 @@ public final class Synth: @unchecked Sendable {
         mix.update(repeating: 0, count: FM.block)
         for i in 0..<Self.slotCount where slots[i].note != nil && !slots[i].dead { play(slots + i) }
         limit()
+        watch()
+    }
+
+    private func watch() {
+        for n in 0..<FM.block { blockPeak = max(blockPeak, abs(mix[n])) }
+        var newest = -1
+        for i in 0..<Self.slotCount where slots[i].note != nil && !slots[i].dead {
+            if newest < 0 || slots[i].age > slots[newest].age { newest = i }
+        }
+        guard newest >= 0 else { return gains.update(repeating: 0, count: 6) }
+        slots[newest].note!._withUnsafeGuaranteedRef { note in
+            for i in 0..<6 { gains[i] = note.operatorGain(i) }
+        }
     }
 
     private func play(_ slot: UnsafeMutablePointer<Slot>) {

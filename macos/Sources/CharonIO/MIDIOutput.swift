@@ -57,7 +57,13 @@ public final class MIDIOutput {
     /// Un envoi en cours, qu'on peut interrompre entre deux messages.
     public final class Job {
         private let lock = NSLock()
-        private var cancelled = false
+        private var cancelled = false, sent = 0
+        /// Octets à envoyer, tous messages compris.
+        public let total: Int
+        init(total: Int) { self.total = max(1, total) }
+        /// Part des octets que CoreMIDI a déjà fait partir, 0…1.
+        public var fraction: Double { lock.lock(); defer { lock.unlock() }; return min(1, Double(sent) / Double(total)) }
+        func report(_ bytes: Int) { lock.lock(); sent = bytes; lock.unlock() }
         public func cancel() { lock.lock(); cancelled = true; lock.unlock() }
         var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
     }
@@ -69,13 +75,15 @@ public final class MIDIOutput {
     public func send(_ messages: [[UInt8]], to id: Int32, delay: TimeInterval = 0.2,
                      progress: @escaping (Int) -> Void = { _ in },
                      completion: @escaping (Result<Int, Failure>) -> Void) -> Job {
-        let job = Job()
+        let job = Job(total: messages.reduce(0) { $0 + $1.count })
         queue.async {
-            var result = Result<Int, Failure>.success(messages.count)
+            var result = Result<Int, Failure>.success(messages.count), before = 0
             for (i, message) in messages.enumerated() {
                 if i > 0 { Thread.sleep(forTimeInterval: delay) }
                 if job.isCancelled { result = .failure(.cancelled); break }
-                if let failure = Self.transmit(message, to: id) { result = .failure(failure); break }
+                if let failure = Self.transmit(message, to: id, sent: { job.report(before + $0) }) { result = .failure(failure); break }
+                before += message.count
+                job.report(before)
                 DispatchQueue.main.async { progress(i + 1) }
             }
             DispatchQueue.main.async { completion(result) }
@@ -96,7 +104,7 @@ public final class MIDIOutput {
         deinit { bytes.deallocate(); request.deallocate() }
     }
 
-    private static func transmit(_ message: [UInt8], to id: Int32) -> Failure? {
+    private static func transmit(_ message: [UInt8], to id: Int32, sent: (Int) -> Void) -> Failure? {
         // résolu au dernier moment, par identifiant : un branchement entre le choix et
         // le clic enverrait sinon le dump vers la mauvaise machine
         var ref = MIDIObjectRef(), type = MIDIObjectType.other
@@ -119,10 +127,13 @@ public final class MIDIOutput {
             return .refused(status)
         }
         // 3125 octets par seconde sur le câble ; au triple, plus rien n'arrivera
-        let limit = Double(message.count) / 3125 * 3 + 2
-        if transfer.done.wait(timeout: .now() + limit) == .timedOut {
-            transfer.request.pointee.complete = true    // demande l'abandon ; CoreMIDI libère
-            return .stalled
+        let limit = DispatchTime.now() + Double(message.count) / 3125 * 3 + 2
+        while transfer.done.wait(timeout: min(limit, .now() + 0.05)) == .timedOut {
+            if DispatchTime.now() >= limit {
+                transfer.request.pointee.complete = true    // demande l'abandon ; CoreMIDI libère
+                return .stalled
+            }
+            sent(message.count - Int(min(transfer.request.pointee.bytesToSend, UInt32(message.count))))
         }
         // le rappel de CoreMIDI est peut-être encore en train de rendre la main
         DispatchQueue.global().asyncAfter(deadline: .now() + 1) { withExtendedLifetime(transfer) {} }

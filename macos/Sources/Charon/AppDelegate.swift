@@ -7,12 +7,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.mainMenu = menu()
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1040, height: 800),
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1080, height: 880),
                               styleMask: [.titled, .closable, .miniaturizable, .resizable],
                               backing: .buffered, defer: false)
         window.title = "Charon"
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: ContentView(model: model).frame(minWidth: 960, minHeight: 720))
+        window.contentView = NSHostingView(rootView: ContentView(model: model).frame(minWidth: 980, minHeight: 750))
         window.center()
         window.setFrameAutosaveName("principale")
         window.makeKeyAndOrderFront(nil)
